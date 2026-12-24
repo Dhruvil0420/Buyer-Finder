@@ -1,0 +1,23 @@
+import { Routes, Route } from 'react-router-dom';
+import Layout from './components/Layout.jsx';
+import DashboardPage from './pages/DashboardPage.jsx';
+import Leads from './pages/Leads.jsx';
+import BuyersPage from './pages/BuyersPage.jsx';
+import CampaignsPage from './pages/CampaignsPage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/leads" element={<Leads />} />
+        <Route path="/buyers" element={<BuyersPage />} />
+        <Route path="/campaigns" element={<CampaignsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}
