@@ -29,6 +29,15 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+app.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    name: 'Buyer Outreach Dashboard API',
+    status: 'ok',
+    health: '/api/health',
+  });
+});
+
 app.use('/api', routes);
 
 app.use(notFound);

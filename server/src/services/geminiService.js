@@ -90,7 +90,8 @@ async function classifyBatch(
   batch,
   { apiKey, model, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = fetch }
 ) {
-  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`;
+  const cleanModel = String(model || '').trim().replace(/^models\//i, '');
+  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(cleanModel)}:generateContent`;
   const prompt = buildClassificationPrompt(batch);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -156,7 +157,7 @@ export async function classifyLeadsWithGemini(
   if (!model) {
     throw new ApiError(
       500,
-      'GEMINI_MODEL is not configured. Add GEMINI_MODEL (e.g. gemini-2.5-flash) to server/.env.'
+      'GEMINI_MODEL is not configured. Add GEMINI_MODEL (e.g. gemini-3.5-flash-lite) to server/.env.'
     );
   }
 

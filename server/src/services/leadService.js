@@ -14,6 +14,8 @@ const ALLOWED_FIELDS = [
   'source',
   'type',
   'emailStatus',
+  'contacted',
+  'unsubscribed',
 ];
 
 const SORTABLE_FIELDS = new Set([

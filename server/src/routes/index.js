@@ -5,6 +5,9 @@ import leadRoutes from './leadRoutes.js';
 import discoveryRoutes from './discoveryRoutes.js';
 import emailRoutes from './emailRoutes.js';
 import reportRoutes from './reportRoutes.js';
+import templateRoutes from './templateRoutes.js';
+import campaignRoutes from './campaignRoutes.js';
+import { getMailConfig } from '../services/mailService.js';
 
 const router = Router();
 
@@ -24,10 +27,33 @@ router.get('/health', (_req, res) => {
   });
 });
 
+// Safe configuration status endpoint (never exposes secret values)
+router.get('/settings/status', (_req, res) => {
+  const mail = getMailConfig();
+  res.json({
+    success: true,
+    data: {
+      database: DB_STATES[mongoose.connection.readyState] || 'unknown',
+      googlePlacesConfigured: Boolean(process.env.GOOGLE_PLACES_API_KEY),
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      geminiModel: process.env.GEMINI_MODEL || '',
+      gmailConfigured: Boolean(mail.user && mail.pass),
+      emailFromName: mail.fromName,
+      dailyLimit: mail.dailyLimit,
+      sendDelayMs: mail.delayMs,
+      unsubscribeText: mail.unsubscribeText,
+      clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+      nodeEnv: process.env.NODE_ENV || 'development',
+    },
+  });
+});
+
 router.use('/buyers', buyerRoutes);
 router.use('/leads', leadRoutes);
 router.use('/discovery', discoveryRoutes);
 router.use('/emails', emailRoutes);
 router.use('/reports', reportRoutes);
+router.use('/templates', templateRoutes);
+router.use('/campaigns', campaignRoutes);
 
 export default router;

@@ -170,6 +170,12 @@ export default function LeadTable({
                     <span className={`badge email-status-${statusKey}`}>
                       {EMAIL_STATUS_LABELS[statusKey] || formatLabel(statusKey)}
                     </span>
+                    {lead.unsubscribed && (
+                      <div className="cell-secondary text-danger">Unsubscribed</div>
+                    )}
+                    {!lead.unsubscribed && lead.contacted && (
+                      <div className="cell-secondary text-success">Contacted</div>
+                    )}
                   </td>
                   <td className="text-right">
                     <div className="row-actions">

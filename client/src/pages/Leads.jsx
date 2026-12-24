@@ -45,6 +45,8 @@ const EMPTY_FORM = {
   source: 'manual',
   type: 'buyer',
   emailStatus: 'unknown',
+  contacted: false,
+  unsubscribed: false,
 };
 
 function mergeOptions(defaults, extras = []) {
@@ -230,6 +232,8 @@ export default function Leads() {
       source: lead.source || 'manual',
       type: lead.type || 'buyer',
       emailStatus: lead.emailStatus || 'unknown',
+      contacted: Boolean(lead.contacted),
+      unsubscribed: Boolean(lead.unsubscribed),
     });
     setFormError(null);
     setModalOpen(true);
@@ -733,6 +737,28 @@ export default function Leads() {
                     ))}
                   </select>
                 </div>
+                {editingLead && (
+                  <div className="field field-full outreach-flags">
+                    <label className="checkbox-inline">
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        checked={form.contacted}
+                        onChange={(e) => setForm({ ...form, contacted: e.target.checked })}
+                      />
+                      <span>Contacted</span>
+                    </label>
+                    <label className="checkbox-inline">
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        checked={form.unsubscribed}
+                        onChange={(e) => setForm({ ...form, unsubscribed: e.target.checked })}
+                      />
+                      <span>Unsubscribed (do not email)</span>
+                    </label>
+                  </div>
+                )}
               </div>
 
               <div className="modal-footer">
