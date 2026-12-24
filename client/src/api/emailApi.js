@@ -13,6 +13,22 @@ export async function getEmailLogs(limit = 25) {
   };
 }
 
+export async function getEmailHistory(params = {}) {
+  const { data } = await api.get('/emails/history', { params });
+  return {
+    logs: data.data || [],
+    pagination: data.pagination || {
+      total: 0,
+      page: 1,
+      limit: 15,
+      totalPages: 1,
+      hasNextPage: false,
+      hasPrevPage: false,
+    },
+    summary: data.summary || { total: 0, sent: 0, skipped: 0, failed: 0 },
+  };
+}
+
 export async function sendEmails({ subject, message, recipientIds, attachment }) {
   const formData = new FormData();
   formData.append('subject', subject);

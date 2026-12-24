@@ -5,6 +5,10 @@ import Lead from '../models/Lead.js';
 import EmailLog from '../models/EmailLog.js';
 import { getDailySentCount, getMailConfig, sendOutreachBatch } from '../services/mailService.js';
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function parseRecipientIds(raw) {
   if (Array.isArray(raw)) return raw;
   if (typeof raw === 'string') {
@@ -61,6 +65,99 @@ export const getEmailLogs = asyncHandler(async (req, res) => {
       sentToday,
       remainingToday: Math.max(0, config.dailyLimit - sentToday),
     },
+  });
+});
+
+export const getEmailHistory = asyncHandler(async (req, res) => {
+  const { status, search, from, to, page = 1, limit = 15 } = req.query;
+  const filter = {};
+
+  if (status && status !== 'all') {
+    filter.status = String(status).trim().toLowerCase();
+  }
+
+  if (from || to) {
+    filter.sentAt = {};
+    if (from) {
+      const fromDate = new Date(from);
+      if (!Number.isNaN(fromDate.getTime())) filter.sentAt.$gte = fromDate;
+    }
+    if (to) {
+      const toDate = new Date(to);
+      if (!Number.isNaN(toDate.getTime())) {
+        // Include entire end day when YYYY-MM-DD is supplied
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(to).trim())) {
+          toDate.setUTCHours(23, 59, 59, 999);
+        }
+        filter.sentAt.$lte = toDate;
+      }
+    }
+    if (Object.keys(filter.sentAt).length === 0) {
+      delete filter.sentAt;
+    }
+  }
+
+  if (search && String(search).trim()) {
+    const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
+    const matchingLeads = await Lead.find(
+      { $or: [{ name: regex }, { company: regex }] },
+      { _id: 1 }
+    ).lean();
+
+    const orClauses = [
+      { to: regex },
+      { subject: regex },
+      { attachmentName: regex },
+      { reason: regex },
+      { error: regex },
+    ];
+    if (matchingLeads.length > 0) {
+      orClauses.push({ lead: { $in: matchingLeads.map((l) => l._id) } });
+    }
+    filter.$or = orClauses;
+  }
+
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 15));
+  const skip = (safePage - 1) * safeLimit;
+
+  const summaryFilter = { ...filter };
+  delete summaryFilter.status;
+
+  const [logs, total, grouped] = await Promise.all([
+    EmailLog.find(filter)
+      .populate('lead', 'name company email emailStatus contacted unsubscribed')
+      .sort({ sentAt: -1 })
+      .skip(skip)
+      .limit(safeLimit)
+      .lean(),
+    EmailLog.countDocuments(filter),
+    EmailLog.aggregate([
+      { $match: summaryFilter },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const summary = { total: 0, sent: 0, skipped: 0, failed: 0 };
+  for (const row of grouped) {
+    if (row._id in summary) summary[row._id] = row.count;
+    summary.total += row.count;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+
+  res.json({
+    success: true,
+    data: logs,
+    pagination: {
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages,
+      hasNextPage: safePage < totalPages,
+      hasPrevPage: safePage > 1,
+    },
+    summary,
   });
 });
 
