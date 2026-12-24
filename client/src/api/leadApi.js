@@ -55,3 +55,14 @@ export async function uploadLeadsCsv(file) {
     ...data.data,
   };
 }
+
+export async function classifyLeads(payload = {}) {
+  const { data } = await api.post('/leads/classify', payload, {
+    timeout: 60000,
+  });
+
+  return {
+    message: data.message,
+    ...data.data,
+  };
+}

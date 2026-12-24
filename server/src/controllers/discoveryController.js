@@ -3,15 +3,8 @@ import ApiError from '../utils/ApiError.js';
 import Lead from '../models/Lead.js';
 import { buildPlacesQuery, searchPlaces } from '../services/placesService.js';
 import { enrichPlacesWithEmails } from '../services/scraperService.js';
-
-function normalizeWebsiteForDedup(url) {
-  if (!url || typeof url !== 'string') return '';
-  return url.trim().toLowerCase().replace(/\/+$/, '');
-}
-
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+import { loadDedupeChecker } from '../services/dedupeService.js';
+import { validateEmail } from '../services/validationService.js';
 
 export const searchBuyers = asyncHandler(async (req, res) => {
   const { keyword = '', city = '', state = '', country = '', maxResults = 12 } = req.body || {};
@@ -46,73 +39,74 @@ export const saveDiscoveredLeads = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Please select at least one lead to save');
   }
 
+  const dedupe = await loadDedupeChecker(Lead);
+  const mxCache = new Map();
   const savedIds = [];
+  const outcomes = [];
+  const skippedByReason = { email: 0, domain: 0, phone: 0, invalid: 0 };
+  const emailStatusCounts = { valid: 0, invalid: 0, unknown: 0, missing: 0 };
   let skippedCount = 0;
-  const seenKeys = new Set();
 
   for (const item of incoming) {
     const name = String(item?.name || item?.company || '').trim();
     const company = String(item?.company || item?.name || '').trim();
+    const clientKey = item?.clientKey || item?.placeId || company;
+
     if (!name || !company) {
       skippedCount += 1;
+      skippedByReason.invalid += 1;
+      outcomes.push({ clientKey, status: 'skipped', matchedBy: 'invalid' });
       continue;
     }
 
-    const email = String(item?.email || '').trim().toLowerCase();
+    const emailCheck = await validateEmail(item?.email || '', { mxCache });
     const website = String(item?.website || '').trim();
-    const normalizedWebsite = normalizeWebsiteForDedup(website);
-    const city = String(item?.city || '').trim();
+    const phone = String(item?.phone || '').trim();
 
-    const batchKey = email
-      ? `email:${email}`
-      : normalizedWebsite
-        ? `web:${normalizedWebsite}`
-        : `co:${company.toLowerCase()}|${city.toLowerCase()}`;
+    const dup = dedupe.checkDuplicate({
+      email: emailCheck.email,
+      website,
+      phone,
+    });
 
-    if (seenKeys.has(batchKey)) {
+    if (dup.isDuplicate) {
       skippedCount += 1;
-      continue;
-    }
-    seenKeys.add(batchKey);
-
-    const dupConditions = [];
-    if (email) dupConditions.push({ email });
-    if (website) {
-      dupConditions.push({
-        website: new RegExp(`^${escapeRegex(normalizedWebsite)}/?$`, 'i'),
+      skippedByReason[dup.matchedBy] = (skippedByReason[dup.matchedBy] || 0) + 1;
+      outcomes.push({
+        clientKey,
+        status: 'skipped',
+        matchedBy: dup.matchedBy,
+        email: emailCheck.email,
+        emailStatus: emailCheck.emailStatus,
       });
-    }
-    if (!email && !website) {
-      dupConditions.push({
-        company: new RegExp(`^${escapeRegex(company)}$`, 'i'),
-        city: new RegExp(`^${escapeRegex(city)}$`, 'i'),
-      });
-    }
-
-    const existing = dupConditions.length
-      ? await Lead.exists({ $or: dupConditions })
-      : null;
-
-    if (existing) {
-      skippedCount += 1;
       continue;
     }
 
     const created = await Lead.create({
       name,
       company,
-      email,
-      phone: String(item?.phone || '').trim(),
+      email: emailCheck.email,
+      phone,
       website,
-      city,
+      city: String(item?.city || '').trim(),
       state: String(item?.state || '').trim(),
       country: String(item?.country || '').trim(),
       source: String(item?.source || 'google_places').trim().toLowerCase(),
       type: String(item?.type || 'buyer').trim().toLowerCase(),
-      emailStatus: item?.emailStatus || (email ? 'unknown' : 'missing'),
+      emailStatus: emailCheck.emailStatus,
     });
 
+    dedupe.register(created);
     savedIds.push(created._id);
+    emailStatusCounts[emailCheck.emailStatus] =
+      (emailStatusCounts[emailCheck.emailStatus] || 0) + 1;
+    outcomes.push({
+      clientKey,
+      status: 'saved',
+      email: emailCheck.email,
+      emailStatus: emailCheck.emailStatus,
+      reason: emailCheck.reason,
+    });
   }
 
   res.status(201).json({
@@ -121,7 +115,10 @@ export const saveDiscoveredLeads = asyncHandler(async (req, res) => {
     data: {
       savedCount: savedIds.length,
       skippedCount,
+      skippedByReason,
+      emailStatusCounts,
       savedIds,
+      outcomes,
     },
   });
 });

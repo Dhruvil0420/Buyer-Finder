@@ -2,23 +2,26 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Loader2,
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import LeadTable from '../components/LeadTable.jsx';
 import {
   bulkDeleteLeads,
+  classifyLeads,
   createLead,
   deleteLead,
   getLeads,
   updateLead,
 } from '../api/leadApi.js';
 
-const DEFAULT_SOURCES = ['manual', 'linkedin', 'apollo', 'website', 'referral', 'csv', 'other'];
-const DEFAULT_TYPES = ['buyer', 'distributor', 'retailer', 'wholesaler', 'enterprise', 'partner', 'other'];
+const DEFAULT_SOURCES = ['manual', 'google_places', 'linkedin', 'apollo', 'website', 'referral', 'csv', 'other'];
+const DEFAULT_TYPES = ['business', 'individual', 'unknown', 'buyer', 'distributor', 'retailer', 'wholesaler', 'enterprise', 'partner', 'other'];
 const EMAIL_STATUSES = [
   { value: 'valid', label: 'Valid' },
   { value: 'pending', label: 'Pending' },
@@ -89,6 +92,10 @@ export default function Leads() {
   // Delete confirmation modal ({ mode: 'single', lead } | { mode: 'bulk' } | null)
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Classification state
+  const [classifying, setClassifying] = useState(false);
+  const [classifyFeedback, setClassifyFeedback] = useState(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -281,6 +288,32 @@ export default function Leads() {
     }
   }
 
+  async function handleClassify(useSelectedOnly = false) {
+    setClassifying(true);
+    setError(null);
+    setClassifyFeedback(null);
+
+    try {
+      const payload =
+        useSelectedOnly || selectedIds.size > 0
+          ? { ids: Array.from(selectedIds) }
+          : { ids: leads.map((lead) => lead._id) };
+
+      if (!payload.ids || payload.ids.length === 0) {
+        setError('No leads available on this page to classify.');
+        return;
+      }
+
+      const result = await classifyLeads(payload);
+      setClassifyFeedback(result);
+      await fetchLeads();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setClassifying(false);
+    }
+  }
+
   const startItem = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
   const endItem = Math.min(pagination.total, pagination.page * pagination.limit);
 
@@ -297,10 +330,28 @@ export default function Leads() {
           />
         </div>
 
-        <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-          <Plus size={16} />
-          <span>Add Lead</span>
-        </button>
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => handleClassify(selectedIds.size > 0)}
+            disabled={classifying || loading || (selectedIds.size === 0 && leads.length === 0)}
+          >
+            {classifying ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+            <span>
+              {classifying
+                ? 'Classifying...'
+                : selectedIds.size > 0
+                  ? `Classify (${selectedIds.size})`
+                  : 'Classify'}
+            </span>
+          </button>
+
+          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+            <Plus size={16} />
+            <span>Add Lead</span>
+          </button>
+        </div>
       </div>
 
       <section className="panel filter-bar" aria-label="Lead filters">
@@ -397,7 +448,17 @@ export default function Leads() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
+              onClick={() => handleClassify(true)}
+              disabled={classifying}
+            >
+              {classifying ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+              <span>Classify selected</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
               onClick={() => setSelectedIds(new Set())}
+              disabled={classifying}
             >
               Clear selection
             </button>
@@ -405,11 +466,41 @@ export default function Leads() {
               type="button"
               className="btn btn-danger btn-sm"
               onClick={() => setDeleteTarget({ mode: 'bulk' })}
+              disabled={classifying}
             >
               <Trash2 size={14} />
               <span>Delete selected</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {classifyFeedback && (
+        <div className="notice notice-success notice-flush notice-with-action">
+          <div>
+            <p>{classifyFeedback.message}</p>
+            {classifyFeedback.counts && (
+              <div className="status-summary-row">
+                <span className="chip type-business">
+                  Business: {classifyFeedback.counts.business ?? 0}
+                </span>
+                <span className="chip type-individual">
+                  Individual: {classifyFeedback.counts.individual ?? 0}
+                </span>
+                <span className="chip type-unknown">
+                  Unknown: {classifyFeedback.counts.unknown ?? 0}
+                </span>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="icon-btn icon-btn-neutral"
+            onClick={() => setClassifyFeedback(null)}
+            aria-label="Dismiss classification summary"
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
 

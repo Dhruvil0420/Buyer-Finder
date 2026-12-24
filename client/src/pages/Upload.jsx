@@ -31,6 +31,22 @@ const SAMPLE_CSV = [
   'Alex Rivera,Northwind Sound,alex@northwind.example,+1 555 010 2020,https://northwind.example,Sedona,AZ,United States,csv,retailer,unknown',
 ].join('\n');
 
+const EMAIL_STATUS_LABELS = {
+  valid: 'Valid',
+  invalid: 'Invalid',
+  unknown: 'Unknown',
+  'catch-all': 'Catch-all',
+  pending: 'Pending',
+  missing: 'Missing',
+};
+
+function formatSkippedHint(skippedByReason = {}) {
+  const parts = ['email', 'domain', 'phone']
+    .filter((key) => skippedByReason[key] > 0)
+    .map((key) => `${skippedByReason[key]} ${key}`);
+  return parts.length ? `Duplicates: ${parts.join(', ')}` : 'Duplicates ignored';
+}
+
 function formatFileSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -236,7 +252,7 @@ export default function Upload() {
                 <SkipForward size={16} className="text-warning" />
               </div>
               <div className="stat-value text-warning">{summary.skipped}</div>
-              <p className="stat-hint">Duplicates ignored</p>
+              <p className="stat-hint">{formatSkippedHint(summary.skippedByReason)}</p>
             </div>
 
             <div className="stat-card">
@@ -248,6 +264,22 @@ export default function Upload() {
               <p className="stat-hint">Rows with validation errors</p>
             </div>
           </div>
+
+          {summary.emailStatusCounts &&
+            Object.values(summary.emailStatusCounts).some((count) => count > 0) && (
+              <section className="panel email-validation-panel">
+                <span className="muted">Email validation statuses (added leads):</span>
+                <div className="status-summary-row">
+                  {Object.entries(summary.emailStatusCounts)
+                    .filter(([, count]) => count > 0)
+                    .map(([status, count]) => (
+                      <span key={status} className={`badge email-status-${status}`}>
+                        {EMAIL_STATUS_LABELS[status] || status}: {count}
+                      </span>
+                    ))}
+                </div>
+              </section>
+            )}
 
           {Array.isArray(summary.errors) && summary.errors.length > 0 && (
             <section className="panel table-panel">

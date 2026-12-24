@@ -1,6 +1,8 @@
 import { parse } from 'csv-parse/sync';
 import Lead, { EMAIL_STATUSES } from '../models/Lead.js';
 import ApiError from '../utils/ApiError.js';
+import { loadDedupeChecker } from './dedupeService.js';
+import { normalizeEmail, validateEmail } from './validationService.js';
 
 const MAX_REPORTED_ERRORS = 50;
 const VALID_EMAIL_STATUSES = new Set(EMAIL_STATUSES);
@@ -44,31 +46,13 @@ function getFieldValue(rowMap, field) {
   return '';
 }
 
-function normalizeWebsiteForDedup(url) {
-  if (!url) return '';
-  return url.trim().toLowerCase().replace(/\/+$/, '');
-}
-
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function normalizeEmailStatus(raw, email) {
-  const cleaned = raw.trim().toLowerCase();
-  if (cleaned && VALID_EMAIL_STATUSES.has(cleaned)) {
-    return cleaned;
-  }
-  return email ? 'unknown' : 'missing';
-}
-
 export function parseCsvBuffer(buffer) {
   if (!buffer || buffer.length === 0) {
     throw new ApiError(400, 'Uploaded CSV file is empty');
   }
 
-  let records;
   try {
-    records = parse(buffer, {
+    return parse(buffer, {
       columns: true,
       skip_empty_lines: true,
       trim: true,
@@ -78,15 +62,13 @@ export function parseCsvBuffer(buffer) {
   } catch (error) {
     throw new ApiError(400, `Failed to parse CSV: ${error.message}`);
   }
-
-  return records;
 }
 
 export function mapCsvRowToLead(rawRow) {
   const rowMap = buildRowMap(rawRow);
   const name = getFieldValue(rowMap, 'name');
   const company = getFieldValue(rowMap, 'company');
-  const email = getFieldValue(rowMap, 'email').toLowerCase();
+  const email = normalizeEmail(getFieldValue(rowMap, 'email'));
   const phone = getFieldValue(rowMap, 'phone');
   const website = getFieldValue(rowMap, 'website');
   const city = getFieldValue(rowMap, 'city');
@@ -95,7 +77,6 @@ export function mapCsvRowToLead(rawRow) {
   const source = (getFieldValue(rowMap, 'source') || 'csv').toLowerCase();
   const type = (getFieldValue(rowMap, 'type') || 'buyer').toLowerCase();
   const rawEmailStatus = getFieldValue(rowMap, 'emailStatus');
-  const emailStatus = normalizeEmailStatus(rawEmailStatus, email);
 
   return {
     name: name || company,
@@ -108,22 +89,35 @@ export function mapCsvRowToLead(rawRow) {
     country,
     source,
     type,
-    emailStatus,
     _rawEmailStatus: rawEmailStatus,
   };
 }
 
-export async function importLeadsFromCsv(buffer) {
+export async function importLeadsFromCsv(
+  buffer,
+  { LeadModel = Lead, checkMx = true, mxResolver } = {}
+) {
   const records = parseCsvBuffer(buffer);
   if (records.length === 0) {
     throw new ApiError(400, 'CSV contains no data rows');
   }
 
+  const dedupe = await loadDedupeChecker(LeadModel);
+  const mxCache = new Map();
+
   let added = 0;
   let skipped = 0;
   let failed = 0;
   const errors = [];
-  const seenKeys = new Set();
+  const skippedByReason = { email: 0, domain: 0, phone: 0 };
+  const emailStatusCounts = {
+    valid: 0,
+    invalid: 0,
+    unknown: 0,
+    'catch-all': 0,
+    pending: 0,
+    missing: 0,
+  };
 
   const recordError = (rowNumber, message) => {
     failed += 1;
@@ -141,15 +135,11 @@ export async function importLeadsFromCsv(buffer) {
       continue;
     }
 
-    if (mapped.email && !/^\S+@\S+\.\S+$/.test(mapped.email)) {
-      recordError(rowNumber, `Invalid email address: ${mapped.email}`);
-      continue;
-    }
+    const explicitStatus = mapped._rawEmailStatus
+      ? mapped._rawEmailStatus.trim().toLowerCase()
+      : '';
 
-    if (
-      mapped._rawEmailStatus &&
-      !VALID_EMAIL_STATUSES.has(mapped._rawEmailStatus.trim().toLowerCase())
-    ) {
+    if (explicitStatus && !VALID_EMAIL_STATUSES.has(explicitStatus)) {
       recordError(
         rowNumber,
         `Invalid emailStatus "${mapped._rawEmailStatus}" (allowed: ${EMAIL_STATUSES.join(', ')})`
@@ -157,48 +147,46 @@ export async function importLeadsFromCsv(buffer) {
       continue;
     }
 
-    const normalizedWebsite = normalizeWebsiteForDedup(mapped.website);
-    const dedupKey = mapped.email
-      ? `email:${mapped.email}`
-      : normalizedWebsite
-        ? `web:${normalizedWebsite}`
-        : `co:${mapped.company.toLowerCase()}|${mapped.city.toLowerCase()}`;
+    const emailCheck = await validateEmail(mapped.email, {
+      mxCache,
+      checkMx,
+      resolver: mxResolver,
+    });
 
-    if (seenKeys.has(dedupKey)) {
-      skipped += 1;
+    if (emailCheck.email && !emailCheck.formatValid) {
+      recordError(rowNumber, emailCheck.reason);
       continue;
     }
-    seenKeys.add(dedupKey);
+
+    // Check duplicates by non-empty email, website domain, or phone
+    const dup = dedupe.checkDuplicate({
+      email: emailCheck.email,
+      website: mapped.website,
+      phone: mapped.phone,
+    });
+
+    if (dup.isDuplicate) {
+      skipped += 1;
+      skippedByReason[dup.matchedBy] = (skippedByReason[dup.matchedBy] || 0) + 1;
+      continue;
+    }
+
+    let finalEmailStatus = emailCheck.emailStatus;
+    if (explicitStatus === 'catch-all' && emailCheck.hasMx !== false && emailCheck.email) {
+      finalEmailStatus = 'catch-all';
+    }
 
     try {
-      const dupConditions = [];
-      if (mapped.email) {
-        dupConditions.push({ email: mapped.email });
-      }
-      if (mapped.website) {
-        dupConditions.push({
-          website: new RegExp(`^${escapeRegex(normalizedWebsite)}/?$`, 'i'),
-        });
-      }
-      if (!mapped.email && !mapped.website) {
-        dupConditions.push({
-          company: new RegExp(`^${escapeRegex(mapped.company)}$`, 'i'),
-          city: new RegExp(`^${escapeRegex(mapped.city)}$`, 'i'),
-        });
-      }
-
-      const existing = dupConditions.length
-        ? await Lead.exists({ $or: dupConditions })
-        : null;
-
-      if (existing) {
-        skipped += 1;
-        continue;
-      }
-
       const { _rawEmailStatus, ...leadData } = mapped;
-      await Lead.create(leadData);
+      const saved = await LeadModel.create({
+        ...leadData,
+        email: emailCheck.email,
+        emailStatus: finalEmailStatus,
+      });
+
+      dedupe.register(saved || { ...leadData, email: emailCheck.email });
       added += 1;
+      emailStatusCounts[finalEmailStatus] = (emailStatusCounts[finalEmailStatus] || 0) + 1;
     } catch (error) {
       recordError(rowNumber, error.message || 'Failed to save lead');
     }
@@ -209,6 +197,8 @@ export async function importLeadsFromCsv(buffer) {
     added,
     skipped,
     failed,
+    skippedByReason,
+    emailStatusCounts,
     errors,
   };
 }

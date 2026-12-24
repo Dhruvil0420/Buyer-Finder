@@ -162,7 +162,9 @@ export default function LeadTable({
                     <span className="chip">{formatLabel(lead.source)}</span>
                   </td>
                   <td>
-                    <span className="chip chip-muted">{formatLabel(lead.type)}</span>
+                    <span className={`chip chip-muted type-${lead.type || 'unknown'}`}>
+                      {formatLabel(lead.type)}
+                    </span>
                   </td>
                   <td>
                     <span className={`badge email-status-${statusKey}`}>

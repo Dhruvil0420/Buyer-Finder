@@ -13,6 +13,22 @@ const SCRAPE_STATUS_META = {
   error: { label: 'Scan failed', className: 'badge-danger' },
 };
 
+const EMAIL_STATUS_LABELS = {
+  valid: 'Valid',
+  pending: 'Pending',
+  unknown: 'Unknown',
+  'catch-all': 'Catch-all',
+  invalid: 'Invalid',
+  missing: 'Missing',
+};
+
+function formatSkippedBreakdown(skippedByReason = {}) {
+  const parts = ['email', 'domain', 'phone', 'invalid']
+    .filter((key) => skippedByReason[key] > 0)
+    .map((key) => `${skippedByReason[key]} ${key}`);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
 function getRowKey(item, index) {
   return item.placeId || `${item.company}-${item.website || index}`;
 }
@@ -132,6 +148,7 @@ export default function Search() {
       .map(({ item, key }) => {
         const email = chosenEmails[key] ?? item.email ?? '';
         return {
+          clientKey: key,
           name: item.name,
           company: item.company,
           email,
@@ -155,6 +172,25 @@ export default function Search() {
     try {
       const response = await saveDiscoveredLeads(selectedLeads);
       setSaveFeedback(response);
+
+      if (Array.isArray(response.outcomes) && response.outcomes.length > 0) {
+        const outcomeMap = new Map(response.outcomes.map((o) => [o.clientKey, o]));
+        setResults((prev) =>
+          prev.map((item, idx) => {
+            const key = getRowKey(item, idx);
+            const outcome = outcomeMap.get(key);
+            if (!outcome) return item;
+            return {
+              ...item,
+              email: outcome.email !== undefined ? outcome.email : item.email,
+              emailStatus: outcome.emailStatus || item.emailStatus,
+              saveResult: outcome.status,
+              skippedBy: outcome.matchedBy || null,
+            };
+          })
+        );
+      }
+
       setSelectedKeys(new Set());
     } catch (err) {
       setError(err.message);
@@ -250,7 +286,24 @@ export default function Search() {
 
       {saveFeedback && (
         <div className="notice notice-success notice-flush notice-with-action">
-          <p>{saveFeedback.message}</p>
+          <div>
+            <p>
+              <strong>{saveFeedback.savedCount ?? 0}</strong> saved,{' '}
+              <strong>{saveFeedback.skippedCount ?? 0}</strong> skipped
+              {formatSkippedBreakdown(saveFeedback.skippedByReason)}.
+            </p>
+            {saveFeedback.emailStatusCounts && (
+              <div className="status-summary-row">
+                {Object.entries(saveFeedback.emailStatusCounts)
+                  .filter(([, count]) => count > 0)
+                  .map(([status, count]) => (
+                    <span key={status} className={`badge email-status-${status}`}>
+                      {EMAIL_STATUS_LABELS[status] || status}: {count}
+                    </span>
+                  ))}
+              </div>
+            )}
+          </div>
           <Link to="/leads" className="btn btn-secondary btn-sm">
             View Leads
           </Link>
@@ -316,6 +369,7 @@ export default function Search() {
                       <th>Phone</th>
                       <th>Website</th>
                       <th>Public Email</th>
+                      <th>Email Status</th>
                       <th>Type</th>
                       <th>Scan Status</th>
                     </tr>
@@ -329,6 +383,7 @@ export default function Search() {
                         label: item.scrapeStatus || 'Unknown',
                         className: 'badge-neutral',
                       };
+                      const emailStatus = item.emailStatus || (item.email ? 'unknown' : 'missing');
                       const emails = Array.isArray(item.emails) ? item.emails : [];
 
                       return (
@@ -388,6 +443,16 @@ export default function Search() {
                               <span className="cell-primary">{item.email}</span>
                             ) : (
                               <span className="muted">—</span>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`badge email-status-${emailStatus}`}>
+                              {EMAIL_STATUS_LABELS[emailStatus] || emailStatus}
+                            </span>
+                            {item.saveResult === 'skipped' && item.skippedBy && (
+                              <div className="cell-secondary">
+                                Duplicate ({item.skippedBy})
+                              </div>
                             )}
                           </td>
                           <td>
