@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
+  Search,
   Target,
   Users,
   Send,
@@ -11,6 +12,7 @@ import {
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/search', label: 'Search', icon: Search },
   { to: '/leads', label: 'Leads', icon: Target },
   { to: '/buyers', label: 'Buyers', icon: Users },
   { to: '/campaigns', label: 'Campaigns', icon: Send },

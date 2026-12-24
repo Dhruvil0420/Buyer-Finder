@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import buyerRoutes from './buyerRoutes.js';
 import leadRoutes from './leadRoutes.js';
+import discoveryRoutes from './discoveryRoutes.js';
 
 const router = Router();
 
@@ -23,5 +24,6 @@ router.get('/health', (_req, res) => {
 
 router.use('/buyers', buyerRoutes);
 router.use('/leads', leadRoutes);
+router.use('/discovery', discoveryRoutes);
 
 export default router;

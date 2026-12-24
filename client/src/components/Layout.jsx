@@ -5,6 +5,7 @@ import Sidebar from './Sidebar.jsx';
 
 const PAGE_TITLES = {
   '/': 'Dashboard',
+  '/search': 'Buyer Discovery',
   '/leads': 'Leads',
   '/buyers': 'Buyers',
   '/campaigns': 'Campaigns',
