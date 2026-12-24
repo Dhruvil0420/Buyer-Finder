@@ -3,6 +3,7 @@ import Layout from './components/Layout.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import Search from './pages/Search.jsx';
 import Leads from './pages/Leads.jsx';
+import Upload from './pages/Upload.jsx';
 import BuyersPage from './pages/BuyersPage.jsx';
 import CampaignsPage from './pages/CampaignsPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/search" element={<Search />} />
         <Route path="/leads" element={<Leads />} />
+        <Route path="/upload" element={<Upload />} />
         <Route path="/buyers" element={<BuyersPage />} />
         <Route path="/campaigns" element={<CampaignsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

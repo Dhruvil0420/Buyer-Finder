@@ -7,6 +7,7 @@ const PAGE_TITLES = {
   '/': 'Dashboard',
   '/search': 'Buyer Discovery',
   '/leads': 'Leads',
+  '/upload': 'Upload CSV',
   '/buyers': 'Buyers',
   '/campaigns': 'Campaigns',
   '/settings': 'Settings',

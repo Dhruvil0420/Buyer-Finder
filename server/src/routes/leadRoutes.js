@@ -6,10 +6,13 @@ import {
   updateLead,
   deleteLead,
   bulkDeleteLeads,
+  uploadLeadsCsv,
 } from '../controllers/leadController.js';
+import { uploadCsvSingle } from '../middleware/upload.js';
 
 const router = Router();
 
+router.post('/upload', uploadCsvSingle, uploadLeadsCsv);
 router.post('/bulk-delete', bulkDeleteLeads);
 router.route('/').get(getLeads).post(createLead);
 router.route('/:id').get(getLead).patch(updateLead).put(updateLead).delete(deleteLead);

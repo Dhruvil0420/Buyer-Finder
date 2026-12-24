@@ -10,6 +10,15 @@ export function errorHandler(err, _req, res, _next) {
   let message = err.message || 'Internal Server Error';
   let details = err.details || undefined;
 
+  // Multer upload errors
+  if (err.name === 'MulterError') {
+    statusCode = 400;
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'File is too large. Maximum allowed size is 5 MB.'
+        : err.message;
+  }
+
   // Mongoose invalid ObjectId
   if (err.name === 'CastError') {
     statusCode = 400;

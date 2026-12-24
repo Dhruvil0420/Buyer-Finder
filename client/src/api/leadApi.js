@@ -40,3 +40,18 @@ export async function bulkDeleteLeads(ids) {
   const { data } = await api.post('/leads/bulk-delete', { ids });
   return data.data;
 }
+
+export async function uploadLeadsCsv(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const { data } = await api.post('/leads/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  });
+
+  return {
+    message: data.message,
+    ...data.data,
+  };
+}

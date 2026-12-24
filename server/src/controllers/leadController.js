@@ -1,5 +1,7 @@
 import asyncHandler from '../middleware/asyncHandler.js';
+import ApiError from '../utils/ApiError.js';
 import * as leadService from '../services/leadService.js';
+import { importLeadsFromCsv } from '../services/csvService.js';
 
 export const getLeads = asyncHandler(async (req, res) => {
   const result = await leadService.listLeads(req.query);
@@ -37,5 +39,19 @@ export const bulkDeleteLeads = asyncHandler(async (req, res) => {
     success: true,
     message: `Deleted ${result.deletedCount} lead(s)`,
     data: result,
+  });
+});
+
+export const uploadLeadsCsv = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw new ApiError(400, 'Please attach a CSV file using the "file" field');
+  }
+
+  const summary = await importLeadsFromCsv(req.file.buffer);
+
+  res.status(200).json({
+    success: true,
+    message: `Processed ${summary.totalRows} row(s): ${summary.added} added, ${summary.skipped} skipped, ${summary.failed} failed`,
+    data: summary,
   });
 });
