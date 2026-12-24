@@ -8,6 +8,7 @@ const PAGE_TITLES = {
   '/search': 'Buyer Discovery',
   '/leads': 'Leads',
   '/upload': 'Upload CSV',
+  '/compose': 'Compose Email',
   '/buyers': 'Buyers',
   '/campaigns': 'Campaigns',
   '/settings': 'Settings',

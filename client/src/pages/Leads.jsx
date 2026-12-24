@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Mail,
   Plus,
   RotateCcw,
   Search,
@@ -54,6 +56,7 @@ function formatOption(value) {
 }
 
 export default function Leads() {
+  const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
   const [pagination, setPagination] = useState({
     total: 0,
@@ -445,6 +448,17 @@ export default function Leads() {
             <strong>{selectedIds.size}</strong> lead{selectedIds.size === 1 ? '' : 's'} selected
           </span>
           <div className="bulk-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() =>
+                navigate('/compose', { state: { selectedIds: Array.from(selectedIds) } })
+              }
+              disabled={classifying}
+            >
+              <Mail size={14} />
+              <span>Compose email</span>
+            </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
