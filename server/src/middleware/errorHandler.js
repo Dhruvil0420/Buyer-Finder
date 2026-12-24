@@ -15,7 +15,7 @@ export function errorHandler(err, _req, res, _next) {
     statusCode = 400;
     message =
       err.code === 'LIMIT_FILE_SIZE'
-        ? 'File is too large. Maximum allowed size is 5 MB.'
+        ? 'Uploaded file exceeds the maximum allowed size.'
         : err.message;
   }
 

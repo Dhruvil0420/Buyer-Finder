@@ -87,6 +87,24 @@ const leadSchema = new mongoose.Schema(
       default: 'unknown',
       index: true,
     },
+    contacted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    contactedAt: {
+      type: Date,
+      default: null,
+    },
+    unsubscribed: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    unsubscribedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
