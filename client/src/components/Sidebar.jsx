@@ -11,8 +11,10 @@ import {
   Send,
   Settings,
   Compass,
+  LogOut,
   X,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -28,6 +30,8 @@ const navItems = [
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
+  const { user, logout } = useAuth();
+
   return (
     <>
       {isOpen && (
@@ -74,10 +78,23 @@ export default function Sidebar({ isOpen, onClose }) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="workspace-pill">
-            <span className="workspace-dot" />
-            <span>Workspace ready</span>
-          </div>
+          {user && (
+            <div className="sidebar-user">
+              <div className="sidebar-user-meta">
+                <span className="sidebar-user-name">{user.name}</span>
+                <span className="sidebar-user-email">{user.email}</span>
+              </div>
+              <button
+                type="button"
+                className="logout-btn"
+                onClick={logout}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut size={16} />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
     </>

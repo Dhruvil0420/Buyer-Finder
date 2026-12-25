@@ -115,6 +115,7 @@ export default function LeadTable({
               <th>Location</th>
               <th>{renderSortHeader('source', 'Source')}</th>
               <th>{renderSortHeader('type', 'Type')}</th>
+              <th>{renderSortHeader('classification', 'Classification')}</th>
               <th>{renderSortHeader('emailStatus', 'Email Status')}</th>
               <th className="text-right">Actions</th>
             </tr>
@@ -162,9 +163,18 @@ export default function LeadTable({
                     <span className="chip">{formatLabel(lead.source)}</span>
                   </td>
                   <td>
-                    <span className={`chip chip-muted type-${lead.type || 'unknown'}`}>
+                    <span className="chip chip-muted">
                       {formatLabel(lead.type)}
                     </span>
+                  </td>
+                  <td>
+                    {lead.classification ? (
+                      <span className={`chip type-${lead.classification}`}>
+                        {formatLabel(lead.classification)}
+                      </span>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
                   </td>
                   <td>
                     <span className={`badge email-status-${statusKey}`}>

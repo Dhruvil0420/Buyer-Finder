@@ -78,6 +78,15 @@ const leadSchema = new mongoose.Schema(
       maxlength: [80, 'Type cannot exceed 80 characters'],
       index: true,
     },
+    classification: {
+      type: String,
+      enum: {
+        values: ['', 'business', 'individual', 'unknown'],
+        message: 'Classification must be business, individual, or unknown',
+      },
+      default: '',
+      index: true,
+    },
     emailStatus: {
       type: String,
       enum: {

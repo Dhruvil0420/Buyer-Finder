@@ -97,8 +97,16 @@ export default function SettingsPage() {
               />
             </div>
             <div className="kv-row">
-              <span className="muted">Google Places API</span>
-              <StatusPill ok={config.googlePlacesConfigured} />
+              <span className="muted">Buyer Discovery</span>
+              <span className="badge badge-success">
+                {config.discoveryProvider === 'google_places'
+                  ? 'Google Places API'
+                  : 'OpenStreetMap (Free — no billing)'}
+              </span>
+            </div>
+            <div className="kv-row">
+              <span className="muted">Google Places Key (optional)</span>
+              <StatusPill ok={config.googlePlacesConfigured} offText="Using OpenStreetMap" />
             </div>
             <div className="kv-row">
               <span className="muted">Gemini Classification</span>

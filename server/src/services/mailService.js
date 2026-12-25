@@ -21,9 +21,17 @@ function escapeHtml(text) {
     .replace(/'/g, '&#39;');
 }
 
+export function isPlaceholderValue(value) {
+  return /your_16_char|your_address|app_password|your_.*_here|placeholder|changeme/i.test(
+    String(value || '').trim()
+  );
+}
+
 export function getMailConfig() {
-  const user = (process.env.GMAIL_USER || '').trim();
-  const pass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  const rawUser = (process.env.GMAIL_USER || '').trim();
+  const rawPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  const user = isPlaceholderValue(rawUser) ? '' : rawUser;
+  const pass = isPlaceholderValue(rawPass) ? '' : rawPass;
   const fromName = (process.env.EMAIL_FROM_NAME || 'Buyer Outreach').trim();
   const dailyLimit = Math.max(
     1,
@@ -132,6 +140,7 @@ export async function sendOutreachBatch({
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let hitDailyLimit = false;
   const results = [];
   const attachmentName = attachment?.originalname || '';
   let attemptedSendCount = 0;
@@ -159,6 +168,7 @@ export async function sendOutreachBatch({
         name: lead.name,
         email: lead.email || '',
         status: 'skipped',
+        skipCode: 'ineligible',
         reason: ineligibleReason,
       });
       continue;
@@ -167,6 +177,7 @@ export async function sendOutreachBatch({
     if (remainingQuota <= 0) {
       const reason = `Daily sending limit reached (${effectiveDailyLimit}/day)`;
       skipped += 1;
+      hitDailyLimit = true;
       await EmailLogModel.create({
         lead: lead._id,
         to: lead.email,
@@ -182,6 +193,7 @@ export async function sendOutreachBatch({
         name: lead.name,
         email: lead.email,
         status: 'skipped',
+        skipCode: 'daily_limit',
         reason,
       });
       continue;
@@ -277,6 +289,7 @@ export async function sendOutreachBatch({
     sent,
     skipped,
     failed,
+    hitDailyLimit,
     results,
   };
 }

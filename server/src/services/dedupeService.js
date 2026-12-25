@@ -1,10 +1,53 @@
 import Lead from '../models/Lead.js';
 import { normalizeDomain, normalizeEmail, normalizePhone } from './validationService.js';
 
+// Shared social, link-in-bio, maps, and directory domains where distinct businesses collide
+const IGNORED_DEDUPE_DOMAINS = [
+  'facebook.com',
+  'fb.com',
+  'fb.me',
+  'instagram.com',
+  'linkedin.com',
+  'twitter.com',
+  'x.com',
+  'tiktok.com',
+  'youtube.com',
+  'youtu.be',
+  'pinterest.com',
+  'snapchat.com',
+  'threads.net',
+  'tumblr.com',
+  'reddit.com',
+  'whatsapp.com',
+  'wa.me',
+  't.me',
+  'linktr.ee',
+  'bio.link',
+  'beacons.ai',
+  'yelp.com',
+  'tripadvisor.com',
+  'google.com',
+  'goo.gl',
+  'g.page',
+  'openstreetmap.org',
+  'etsy.com',
+  'amazon.com',
+  'ebay.com',
+];
+
+export function isIgnoredDedupeDomain(domain) {
+  if (!domain) return true;
+  const clean = domain.toLowerCase();
+  return IGNORED_DEDUPE_DOMAINS.some(
+    (blocked) => clean === blocked || clean.endsWith(`.${blocked}`)
+  );
+}
+
 export function extractLeadDedupeKeys(lead = {}) {
+  const rawDomain = normalizeDomain(lead.website);
   return {
     email: normalizeEmail(lead.email),
-    domain: normalizeDomain(lead.website),
+    domain: isIgnoredDedupeDomain(rawDomain) ? '' : rawDomain,
     phone: normalizePhone(lead.phone),
   };
 }
@@ -16,7 +59,7 @@ export function createDedupeChecker(existingLeads = []) {
 
   function register(lead) {
     const keys = extractLeadDedupeKeys(lead);
-    // Empty values are ignored so blank fields never collide
+    // Empty values and shared social/directory domains are ignored so unrelated businesses never collide
     if (keys.email) emails.add(keys.email);
     if (keys.domain) domains.add(keys.domain);
     if (keys.phone) phones.add(keys.phone);
@@ -57,3 +100,5 @@ export async function loadDedupeChecker(LeadModel = Lead) {
   const existing = await LeadModel.find({}, { email: 1, website: 1, phone: 1 }).lean();
   return createDedupeChecker(existing);
 }
+
+export { IGNORED_DEDUPE_DOMAINS };

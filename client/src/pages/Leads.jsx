@@ -22,8 +22,9 @@ import {
   updateLead,
 } from '../api/leadApi.js';
 
-const DEFAULT_SOURCES = ['manual', 'google_places', 'linkedin', 'apollo', 'website', 'referral', 'csv', 'other'];
-const DEFAULT_TYPES = ['business', 'individual', 'unknown', 'buyer', 'distributor', 'retailer', 'wholesaler', 'enterprise', 'partner', 'other'];
+const DEFAULT_SOURCES = ['manual', 'openstreetmap', 'google_places', 'linkedin', 'apollo', 'website', 'referral', 'csv', 'other'];
+const DEFAULT_TYPES = ['buyer', 'retailer', 'wholesaler', 'distributor', 'enterprise', 'partner', 'business', 'individual', 'other'];
+const CLASSIFICATION_OPTIONS = ['business', 'individual', 'unknown', 'unclassified'];
 const EMAIL_STATUSES = [
   { value: 'valid', label: 'Valid' },
   { value: 'pending', label: 'Pending' },
@@ -77,6 +78,7 @@ export default function Leads() {
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [classificationFilter, setClassificationFilter] = useState('all');
   const [emailStatusFilter, setEmailStatusFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -129,6 +131,7 @@ export default function Leads() {
         search: search || undefined,
         source: sourceFilter !== 'all' ? sourceFilter : undefined,
         type: typeFilter !== 'all' ? typeFilter : undefined,
+        classification: classificationFilter !== 'all' ? classificationFilter : undefined,
         emailStatus: emailStatusFilter !== 'all' ? emailStatusFilter : undefined,
         country: countryFilter !== 'all' ? countryFilter : undefined,
         page,
@@ -144,7 +147,7 @@ export default function Leads() {
     } finally {
       setLoading(false);
     }
-  }, [search, sourceFilter, typeFilter, emailStatusFilter, countryFilter, page, limit, sortBy, sortOrder]);
+  }, [search, sourceFilter, typeFilter, classificationFilter, emailStatusFilter, countryFilter, page, limit, sortBy, sortOrder]);
 
   useEffect(() => {
     fetchLeads();
@@ -163,6 +166,7 @@ export default function Leads() {
     Boolean(searchInput.trim()) ||
     sourceFilter !== 'all' ||
     typeFilter !== 'all' ||
+    classificationFilter !== 'all' ||
     emailStatusFilter !== 'all' ||
     countryFilter !== 'all';
 
@@ -171,6 +175,7 @@ export default function Leads() {
     setSearch('');
     setSourceFilter('all');
     setTypeFilter('all');
+    setClassificationFilter('all');
     setEmailStatusFilter('all');
     setCountryFilter('all');
     setPage(1);
@@ -395,6 +400,25 @@ export default function Leads() {
             {typeOptions.map((type) => (
               <option key={type} value={type}>
                 {formatOption(type)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="filter-classification">Classification</label>
+          <select
+            id="filter-classification"
+            value={classificationFilter}
+            onChange={(e) => {
+              setClassificationFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="all">All</option>
+            {CLASSIFICATION_OPTIONS.map((cls) => (
+              <option key={cls} value={cls}>
+                {formatOption(cls)}
               </option>
             ))}
           </select>

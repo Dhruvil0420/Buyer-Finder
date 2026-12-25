@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Clock,
+  Download,
   FileText,
   Layers,
   Loader2,
+  Paperclip,
   Pause,
   Pencil,
   Play,
@@ -19,15 +21,18 @@ import {
   createTemplate,
   deleteCampaign,
   deleteTemplate,
+  downloadCampaignAttachment,
   getCampaigns,
   getTemplates,
   pauseCampaign,
   previewCampaignAudience,
+  removeCampaignAttachment,
   resumeCampaign,
   runCampaignNow,
   scheduleCampaign,
   updateCampaign,
   updateTemplate,
+  uploadCampaignAttachment,
 } from '../api/campaignApi.js';
 
 const TEMPLATE_CATEGORIES = ['intro', 'follow_up', 'wholesale', 'catalog', 'partnership', 'other'];
@@ -64,6 +69,7 @@ const EMPTY_CAMPAIGN_FORM = {
   targetFilter: {
     emailStatus: 'valid',
     type: 'all',
+    classification: 'all',
     source: 'all',
     country: 'all',
   },
@@ -121,6 +127,8 @@ export default function CampaignsPage() {
   const [campaignModalOpen, setCampaignModalOpen] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState(null);
   const [campaignForm, setCampaignForm] = useState(EMPTY_CAMPAIGN_FORM);
+  const [campaignPdfFile, setCampaignPdfFile] = useState(null);
+  const [removeExistingPdf, setRemoveExistingPdf] = useState(false);
   const [audiencePreview, setAudiencePreview] = useState(null);
   const [savingCampaign, setSavingCampaign] = useState(false);
 
@@ -169,6 +177,8 @@ export default function CampaignsPage() {
   function openNewCampaign(prefillTemplate = null) {
     setEditingCampaign(null);
     setAudiencePreview(null);
+    setCampaignPdfFile(null);
+    setRemoveExistingPdf(false);
     setCampaignForm({
       ...EMPTY_CAMPAIGN_FORM,
       steps: [
@@ -189,6 +199,8 @@ export default function CampaignsPage() {
   function openEditCampaign(campaign) {
     setEditingCampaign(campaign);
     setAudiencePreview(null);
+    setCampaignPdfFile(null);
+    setRemoveExistingPdf(false);
     setCampaignForm({
       name: campaign.name || '',
       description: campaign.description || '',
@@ -196,6 +208,7 @@ export default function CampaignsPage() {
       targetFilter: {
         emailStatus: campaign.targetFilter?.emailStatus || 'valid',
         type: campaign.targetFilter?.type || 'all',
+        classification: campaign.targetFilter?.classification || 'all',
         source: campaign.targetFilter?.source || 'all',
         country: campaign.targetFilter?.country || 'all',
       },
@@ -282,13 +295,22 @@ export default function CampaignsPage() {
         })),
       };
 
+      let saved;
       if (editingCampaign) {
-        await updateCampaign(editingCampaign._id, payload);
+        saved = await updateCampaign(editingCampaign._id, payload);
+        if (removeExistingPdf && !campaignPdfFile && editingCampaign.attachment) {
+          await removeCampaignAttachment(saved._id);
+        }
         setFeedback('Campaign updated.');
       } else {
-        await createCampaign(payload);
+        saved = await createCampaign(payload);
         setFeedback('Campaign created.');
       }
+      if (campaignPdfFile && saved?._id) {
+        await uploadCampaignAttachment(saved._id, campaignPdfFile);
+      }
+      setCampaignPdfFile(null);
+      setRemoveExistingPdf(false);
       setCampaignModalOpen(false);
       await loadAll();
     } catch (err) {
@@ -570,20 +592,46 @@ export default function CampaignsPage() {
                     </div>
 
                     <div className="step-chips">
-                      {(camp.steps || []).map((step) => (
-                        <span
-                          key={step._id || step.stepNumber}
-                          className={`step-chip ${
-                            camp.currentStep === step.stepNumber && camp.status !== 'completed'
-                              ? 'step-chip-current'
-                              : ''
-                          }`}
-                        >
-                          Step {step.stepNumber}
-                          {step.delayDays > 0 ? ` (+${step.delayDays}d)` : ''}
-                        </span>
-                      ))}
+                      {(camp.steps || []).map((step) => {
+                        const triedCount = Array.isArray(step.attemptedLeadIds)
+                          ? step.attemptedLeadIds.length
+                          : 0;
+                        return (
+                          <span
+                            key={step._id || step.stepNumber}
+                            className={`step-chip ${
+                              camp.currentStep === step.stepNumber && camp.status !== 'completed'
+                                ? 'step-chip-current'
+                                : ''
+                            }`}
+                          >
+                            Step {step.stepNumber}
+                            {step.delayDays > 0 ? ` (+${step.delayDays}d)` : ''}
+                            {triedCount > 0 ? ` · ${triedCount} tried` : ''}
+                          </span>
+                        );
+                      })}
                     </div>
+
+                    {camp.attachment?.originalname && (
+                      <div className="attachment-pill">
+                        <Paperclip size={13} className="upload-accent-icon" />
+                        <span className="cell-secondary">{camp.attachment.originalname}</span>
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-neutral"
+                          title="Download presentation PDF"
+                          aria-label={`Download ${camp.attachment.originalname}`}
+                          onClick={() =>
+                            downloadCampaignAttachment(camp._id, camp.attachment.originalname).catch(
+                              (err) => setError(err.message)
+                            )
+                          }
+                        >
+                          <Download size={13} />
+                        </button>
+                      </div>
+                    )}
 
                     <div className="campaign-meta">
                       <span>
@@ -859,6 +907,43 @@ export default function CampaignsPage() {
                     placeholder="Short note about audience or offer..."
                   />
                 </div>
+                <div className="field field-full">
+                  <label htmlFor="camp-pdf">Product Presentation PDF (attached to every send)</label>
+                  <input
+                    id="camp-pdf"
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && !file.name.toLowerCase().endsWith('.pdf')) {
+                        setError('Only .pdf files are allowed for campaign attachments.');
+                        e.target.value = '';
+                        return;
+                      }
+                      setCampaignPdfFile(file);
+                      if (file) setRemoveExistingPdf(false);
+                    }}
+                  />
+                  {editingCampaign?.attachment?.originalname && !removeExistingPdf && !campaignPdfFile && (
+                    <div className="attachment-pill" style={{ marginTop: '0.4rem' }}>
+                      <Paperclip size={14} className="upload-accent-icon" />
+                      <span className="cell-secondary">
+                        Current PDF: <strong>{editingCampaign.attachment.originalname}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Remove current PDF"
+                        onClick={() => setRemoveExistingPdf(true)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+                  {campaignPdfFile && (
+                    <span className="cell-secondary">Selected: {campaignPdfFile.name}</span>
+                  )}
+                </div>
               </div>
 
               <div className="audience-box stack-md">
@@ -902,11 +987,33 @@ export default function CampaignsPage() {
                       }
                     >
                       <option value="all">All types</option>
-                      <option value="business">Business</option>
-                      <option value="individual">Individual</option>
+                      <option value="buyer">Buyer</option>
                       <option value="retailer">Retailer</option>
                       <option value="wholesaler">Wholesaler</option>
                       <option value="distributor">Distributor</option>
+                      <option value="business">Business</option>
+                      <option value="individual">Individual</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>AI Classification</label>
+                    <select
+                      value={campaignForm.targetFilter.classification || 'all'}
+                      onChange={(e) =>
+                        setCampaignForm({
+                          ...campaignForm,
+                          targetFilter: {
+                            ...campaignForm.targetFilter,
+                            classification: e.target.value,
+                          },
+                        })
+                      }
+                    >
+                      <option value="all">All</option>
+                      <option value="business">Business</option>
+                      <option value="individual">Individual</option>
+                      <option value="unknown">Unknown</option>
+                      <option value="unclassified">Unclassified</option>
                     </select>
                   </div>
                   <div className="field">

@@ -1,7 +1,11 @@
 import asyncHandler from '../middleware/asyncHandler.js';
 import ApiError from '../utils/ApiError.js';
 import Lead from '../models/Lead.js';
-import { buildPlacesQuery, searchPlaces } from '../services/placesService.js';
+import {
+  buildPlacesQuery,
+  resolveDiscoveryProvider,
+  searchPlaces,
+} from '../services/placesService.js';
 import { enrichPlacesWithEmails } from '../services/scraperService.js';
 import { loadDedupeChecker } from '../services/dedupeService.js';
 import { validateEmail } from '../services/validationService.js';
@@ -14,6 +18,7 @@ export const searchBuyers = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Please provide a search keyword or location');
   }
 
+  const provider = resolveDiscoveryProvider();
   const places = await searchPlaces({
     keyword,
     city,
@@ -22,10 +27,28 @@ export const searchBuyers = asyncHandler(async (req, res) => {
     maxResults,
   });
 
-  const results = await enrichPlacesWithEmails(places, { concurrency: 4 });
+  const enriched = await enrichPlacesWithEmails(places, { concurrency: 4 });
+  const results = enriched.map((item) => {
+    const hint = item.emailHint ? String(item.emailHint).trim().toLowerCase() : '';
+    const mergedEmails = Array.from(
+      new Set([hint, ...(Array.isArray(item.emails) ? item.emails : [])].filter(Boolean))
+    );
+    const { emailHint, ...rest } = item;
+    if (mergedEmails.length > 0 && !rest.email) {
+      return {
+        ...rest,
+        email: mergedEmails[0],
+        emails: mergedEmails,
+        emailStatus: 'unknown',
+        scrapeStatus: 'email_found',
+      };
+    }
+    return { ...rest, emails: mergedEmails };
+  });
 
   res.json({
     success: true,
+    provider,
     query,
     count: results.length,
     withEmailCount: results.filter((item) => Boolean(item.email)).length,

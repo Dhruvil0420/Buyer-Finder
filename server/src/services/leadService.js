@@ -13,6 +13,7 @@ const ALLOWED_FIELDS = [
   'country',
   'source',
   'type',
+  'classification',
   'emailStatus',
   'contacted',
   'unsubscribed',
@@ -26,6 +27,7 @@ const SORTABLE_FIELDS = new Set([
   'country',
   'source',
   'type',
+  'classification',
   'emailStatus',
 ]);
 
@@ -47,6 +49,7 @@ export async function listLeads({
   search,
   source,
   type,
+  classification,
   emailStatus,
   country,
   state,
@@ -77,6 +80,10 @@ export async function listLeads({
   }
   if (type && type !== 'all') {
     filter.type = type.trim().toLowerCase();
+  }
+  if (classification && classification !== 'all') {
+    const cls = classification.trim().toLowerCase();
+    filter.classification = cls === 'unclassified' ? '' : cls;
   }
   if (emailStatus && emailStatus !== 'all') {
     filter.emailStatus = emailStatus.trim().toLowerCase();

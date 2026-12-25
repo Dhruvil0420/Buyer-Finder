@@ -7,10 +7,11 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "seed": "node src/scripts/seed.js"
+    "seed": "node src/scripts/seed.js",
+    "seed:more": "node src/scripts/seedMore.js",
+    "cleanup:test-data": "node src/scripts/cleanupTestData.js"
   },
   "dependencies": {
-    "buyer-finder": "file:..",
     "cors": "^2.8.5",
     "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",

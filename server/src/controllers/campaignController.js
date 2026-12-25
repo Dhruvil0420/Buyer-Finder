@@ -1,10 +1,14 @@
+import fs from 'node:fs/promises';
 import asyncHandler from '../middleware/asyncHandler.js';
 import ApiError from '../utils/ApiError.js';
 import Campaign from '../models/Campaign.js';
 import {
   countAudienceLeads,
+  deleteCampaignAttachmentFile,
   executeCampaignStep,
+  getCampaignAttachmentPath,
   normalizeSteps,
+  saveCampaignAttachmentFile,
 } from '../services/campaignService.js';
 
 export const getCampaigns = asyncHandler(async (req, res) => {
@@ -16,9 +20,8 @@ export const getCampaigns = asyncHandler(async (req, res) => {
 
   const campaigns = await Campaign.find(filter).sort({ createdAt: -1 }).lean();
   const counts = { total: 0, draft: 0, scheduled: 0, active: 0, paused: 0, completed: 0 };
-  const allCampaigns = status && status !== 'all'
-    ? await Campaign.find({}, { status: 1 }).lean()
-    : campaigns;
+  const allCampaigns =
+    status && status !== 'all' ? await Campaign.find({}, { status: 1 }).lean() : campaigns;
 
   for (const camp of allCampaigns) {
     if (camp.status in counts) counts[camp.status] += 1;
@@ -35,7 +38,10 @@ export const getCampaign = asyncHandler(async (req, res) => {
 });
 
 export const previewAudience = asyncHandler(async (req, res) => {
-  const counts = await countAudienceLeads(req.body?.targetFilter || {}, req.body?.recipientIds || []);
+  const counts = await countAudienceLeads(
+    req.body?.targetFilter || {},
+    req.body?.recipientIds || []
+  );
   res.json({ success: true, data: counts });
 });
 
@@ -95,7 +101,7 @@ export const updateCampaign = asyncHandler(async (req, res) => {
   if (req.body?.recipientIds !== undefined) campaign.recipientIds = req.body.recipientIds;
 
   if (req.body?.steps !== undefined) {
-    const steps = normalizeSteps(req.body.steps);
+    const steps = normalizeSteps(req.body.steps, campaign.steps);
     if (steps.length === 0) {
       throw new ApiError(400, 'Campaign must contain at least one valid sequence step');
     }
@@ -121,6 +127,62 @@ export const updateCampaign = asyncHandler(async (req, res) => {
 
   await campaign.save();
   res.json({ success: true, data: campaign });
+});
+
+export const uploadCampaignAttachment = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw new ApiError(400, 'Please attach a PDF file using the "attachment" field');
+  }
+
+  const campaign = await Campaign.findById(req.params.id);
+  if (!campaign) throw new ApiError(404, 'Campaign not found');
+
+  if (campaign.attachment) {
+    await deleteCampaignAttachmentFile(campaign.attachment);
+  }
+
+  campaign.attachment = await saveCampaignAttachmentFile(req.file);
+  await campaign.save();
+
+  res.json({
+    success: true,
+    message: `Attached "${campaign.attachment.originalname}"`,
+    data: campaign,
+  });
+});
+
+export const downloadCampaignAttachment = asyncHandler(async (req, res) => {
+  const campaign = await Campaign.findById(req.params.id).lean();
+  if (!campaign || !campaign.attachment) {
+    throw new ApiError(404, 'Campaign PDF attachment not found');
+  }
+
+  const fullPath = getCampaignAttachmentPath(campaign.attachment);
+  try {
+    await fs.access(fullPath);
+  } catch {
+    throw new ApiError(404, 'Stored PDF file is missing on server');
+  }
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${campaign.attachment.originalname.replace(/"/g, '')}"`
+  );
+  res.sendFile(fullPath);
+});
+
+export const removeCampaignAttachment = asyncHandler(async (req, res) => {
+  const campaign = await Campaign.findById(req.params.id);
+  if (!campaign) throw new ApiError(404, 'Campaign not found');
+
+  if (campaign.attachment) {
+    await deleteCampaignAttachmentFile(campaign.attachment);
+    campaign.attachment = null;
+    await campaign.save();
+  }
+
+  res.json({ success: true, message: 'Attachment removed', data: campaign });
 });
 
 export const scheduleCampaign = asyncHandler(async (req, res) => {
@@ -173,9 +235,15 @@ export const runCampaignNow = asyncHandler(async (req, res) => {
   const stepNumber = req.body?.stepNumber ? Number.parseInt(req.body.stepNumber, 10) : null;
   const outcome = await executeCampaignStep(req.params.id, stepNumber);
 
+  const suffix = outcome.waitingForDailyLimit
+    ? ` — daily limit reached; ${outcome.remainingForStep} lead(s) queued for tomorrow on Step ${outcome.campaign.currentStep}`
+    : outcome.remainingForStep > 0
+      ? ` — ${outcome.remainingForStep} lead(s) remaining on Step ${outcome.campaign.currentStep}`
+      : '';
+
   res.json({
     success: true,
-    message: `Step ${outcome.stepNumber} executed: ${outcome.summary.sent} sent, ${outcome.summary.skipped} skipped, ${outcome.summary.failed} failed`,
+    message: `Step ${outcome.stepNumber} executed: ${outcome.summary.sent} sent, ${outcome.summary.skipped} skipped, ${outcome.summary.failed} failed${suffix}`,
     data: outcome,
   });
 });
@@ -183,5 +251,8 @@ export const runCampaignNow = asyncHandler(async (req, res) => {
 export const deleteCampaign = asyncHandler(async (req, res) => {
   const campaign = await Campaign.findByIdAndDelete(req.params.id).lean();
   if (!campaign) throw new ApiError(404, 'Campaign not found');
+  if (campaign.attachment) {
+    await deleteCampaignAttachmentFile(campaign.attachment);
+  }
   res.json({ success: true, message: 'Campaign deleted' });
 });

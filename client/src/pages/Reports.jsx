@@ -206,6 +206,7 @@ export default function Reports() {
             <div className="report-grid">
               <BreakdownList title="Email Status Breakdown" items={emailStatusItems} />
               <BreakdownList title="Leads by Type" items={report.leads.byType} />
+              <BreakdownList title="Leads by AI Classification" items={report.leads.byClassification || []} />
               <BreakdownList title="Leads by Source" items={report.leads.bySource} />
               <BreakdownList title="Top Countries" items={report.leads.topCountries} />
             </div>

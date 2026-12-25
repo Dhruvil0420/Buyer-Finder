@@ -4,11 +4,13 @@
   "private": true,
   "description": "MERN Buyer Outreach Dashboard",
   "scripts": {
-    "install:all": "npm --prefix server install && npm --prefix client install",
+    "install:all": "cd server && npm install && cd ../client && npm install",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
     "build:client": "npm --prefix client run build",
     "start:server": "npm --prefix server start",
-    "seed": "npm --prefix server run seed"
+    "seed": "npm --prefix server run seed",
+    "seed:more": "npm --prefix server run seed:more",
+    "cleanup:test-data": "npm --prefix server run cleanup:test-data"
   }
 }

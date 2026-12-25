@@ -1,5 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import Login from './pages/Login.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import Search from './pages/Search.jsx';
 import Leads from './pages/Leads.jsx';
@@ -15,7 +17,14 @@ import NotFoundPage from './pages/NotFoundPage.jsx';
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route path="/login" element={<Login />} />
+      <Route
+        element={
+          <ProtectedRoute>
+            <Layout />
+          </ProtectedRoute>
+        }
+      >
         <Route path="/" element={<DashboardPage />} />
         <Route path="/search" element={<Search />} />
         <Route path="/leads" element={<Leads />} />

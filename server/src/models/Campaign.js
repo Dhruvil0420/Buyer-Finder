@@ -37,12 +37,29 @@ const sequenceStepSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    attemptedLeadIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Lead',
+      },
+    ],
     lastSentAt: {
       type: Date,
       default: null,
     },
   },
   { _id: true }
+);
+
+const campaignAttachmentSchema = new mongoose.Schema(
+  {
+    filename: { type: String, required: true },
+    originalname: { type: String, required: true },
+    contentType: { type: String, default: 'application/pdf' },
+    size: { type: Number, default: 0 },
+    uploadedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
 );
 
 const campaignSchema = new mongoose.Schema(
@@ -68,6 +85,10 @@ const campaignSchema = new mongoose.Schema(
       default: 'draft',
       index: true,
     },
+    attachment: {
+      type: campaignAttachmentSchema,
+      default: null,
+    },
     steps: {
       type: [sequenceStepSchema],
       default: [],
@@ -80,6 +101,7 @@ const campaignSchema = new mongoose.Schema(
     targetFilter: {
       emailStatus: { type: String, default: 'valid', trim: true },
       type: { type: String, default: 'all', trim: true },
+      classification: { type: String, default: 'all', trim: true },
       source: { type: String, default: 'all', trim: true },
       country: { type: String, default: 'all', trim: true },
     },

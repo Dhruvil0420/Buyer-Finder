@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import authRoutes from './authRoutes.js';
 import buyerRoutes from './buyerRoutes.js';
 import leadRoutes from './leadRoutes.js';
 import discoveryRoutes from './discoveryRoutes.js';
@@ -7,7 +8,9 @@ import emailRoutes from './emailRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import templateRoutes from './templateRoutes.js';
 import campaignRoutes from './campaignRoutes.js';
+import { requireAuth } from '../middleware/auth.js';
 import { getMailConfig } from '../services/mailService.js';
+import { hasRealGoogleKey, resolveDiscoveryProvider } from '../services/placesService.js';
 
 const router = Router();
 
@@ -18,6 +21,7 @@ const DB_STATES = {
   3: 'disconnecting',
 };
 
+// Public endpoints
 router.get('/health', (_req, res) => {
   res.json({
     success: true,
@@ -27,14 +31,19 @@ router.get('/health', (_req, res) => {
   });
 });
 
-// Safe configuration status endpoint (never exposes secret values)
+router.use('/auth', authRoutes);
+
+// All operational routes require authentication
+router.use(requireAuth);
+
 router.get('/settings/status', (_req, res) => {
   const mail = getMailConfig();
   res.json({
     success: true,
     data: {
       database: DB_STATES[mongoose.connection.readyState] || 'unknown',
-      googlePlacesConfigured: Boolean(process.env.GOOGLE_PLACES_API_KEY),
+      discoveryProvider: resolveDiscoveryProvider(),
+      googlePlacesConfigured: hasRealGoogleKey(),
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       geminiModel: process.env.GEMINI_MODEL || '',
       gmailConfigured: Boolean(mail.user && mail.pass),

@@ -5,6 +5,7 @@ export async function searchBuyers(payload) {
     timeout: 60000,
   });
   return {
+    provider: data.provider || 'openstreetmap',
     query: data.query || '',
     count: data.count || 0,
     withEmailCount: data.withEmailCount || 0,

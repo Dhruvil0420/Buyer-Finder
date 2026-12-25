@@ -71,7 +71,7 @@ export const classifyLeads = asyncHandler(async (req, res) => {
     }
     query = { _id: { $in: ids } };
   } else if (onlyUnclassified) {
-    query = { type: { $nin: ['business', 'individual', 'unknown'] } };
+    query = { classification: { $nin: ['business', 'individual', 'unknown'] } };
   }
 
   const leads = await Lead.find(query)
@@ -97,10 +97,11 @@ export const classifyLeads = asyncHandler(async (req, res) => {
   const counts = { business: 0, individual: 0, unknown: 0 };
   const bulkOps = classified.map((item) => {
     counts[item.type] = (counts[item.type] || 0) + 1;
+    // Save AI classification separately so buyer type (retailer/wholesaler/etc.) is preserved
     return {
       updateOne: {
         filter: { _id: item.id },
-        update: { $set: { type: item.type } },
+        update: { $set: { classification: item.type } },
       },
     };
   });
@@ -116,7 +117,7 @@ export const classifyLeads = asyncHandler(async (req, res) => {
       total: classified.length,
       updated: classified.length,
       counts,
-      results: classified,
+      results: classified.map((item) => ({ id: item.id, classification: item.type })),
     },
   });
 });

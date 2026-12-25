@@ -71,3 +71,28 @@ export async function deleteCampaign(id) {
   const { data } = await api.delete(`/campaigns/${id}`);
   return data;
 }
+
+export async function uploadCampaignAttachment(id, file) {
+  const formData = new FormData();
+  formData.append('attachment', file);
+  const { data } = await api.post(`/campaigns/${id}/attachment`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  });
+  return data.data;
+}
+
+export async function removeCampaignAttachment(id) {
+  const { data } = await api.delete(`/campaigns/${id}/attachment`);
+  return data.data;
+}
+
+export async function downloadCampaignAttachment(id, fallbackName = 'presentation.pdf') {
+  const response = await api.get(`/campaigns/${id}/attachment`, { responseType: 'blob' });
+  const blobUrl = URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fallbackName;
+  link.click();
+  URL.revokeObjectURL(blobUrl);
+}

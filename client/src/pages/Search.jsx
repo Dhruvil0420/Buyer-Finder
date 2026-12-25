@@ -59,6 +59,7 @@ export default function Search() {
   const [maxResults, setMaxResults] = useState(12);
 
   const [results, setResults] = useState([]);
+  const [provider, setProvider] = useState('openstreetmap');
   const [lastQuery, setLastQuery] = useState('');
   const [withEmailCount, setWithEmailCount] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
@@ -98,6 +99,7 @@ export default function Search() {
       });
 
       setResults(response.results);
+      setProvider(response.provider || 'openstreetmap');
       setLastQuery(response.query);
       setWithEmailCount(response.withEmailCount);
       setHasSearched(true);
@@ -157,7 +159,7 @@ export default function Search() {
           city: item.city,
           state: item.state,
           country: item.country,
-          source: 'google_places',
+          source: item.source || provider || 'openstreetmap',
           type: item.type || 'buyer',
           emailStatus: email ? 'unknown' : 'missing',
         };
@@ -205,8 +207,9 @@ export default function Search() {
         <div>
           <h2>Discover Singing Bowl Buyers</h2>
           <p className="muted">
-            Search Google Places for potential buyers and scan their home and contact pages for
-            public emails (respecting <code>robots.txt</code>).
+            Uses <strong>OpenStreetMap (free, no billing)</strong> automatically when no Google
+            Places key is configured, then scans home and contact pages for public emails
+            (respecting <code>robots.txt</code>).
           </p>
         </div>
 
@@ -316,7 +319,10 @@ export default function Search() {
             <p className="muted">
               Results for <strong>{lastQuery}</strong>: {results.length} business
               {results.length === 1 ? '' : 'es'}, {withEmailCount} with public email
-              {withEmailCount === 1 ? '' : 's'}.
+              {withEmailCount === 1 ? '' : 's'}.{' '}
+              <span className="badge badge-neutral">
+                {provider === 'google_places' ? 'Google Places' : 'OpenStreetMap (Free)'}
+              </span>
             </p>
 
             <div className="toolbar-actions">
