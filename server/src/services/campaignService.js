@@ -36,7 +36,19 @@ export async function saveCampaignAttachmentFile(file) {
 }
 
 export async function loadCampaignAttachment(attachmentMeta) {
-  if (!attachmentMeta?.filename) return null;
+  if (!attachmentMeta) return null;
+
+  // Prefer persistent MongoDB Buffer (works on Vercel serverless & any cloud host)
+  if (Buffer.isBuffer(attachmentMeta.data) && attachmentMeta.data.length > 0) {
+    return {
+      originalname: attachmentMeta.originalname || 'presentation.pdf',
+      contentType: attachmentMeta.contentType || 'application/pdf',
+      buffer: attachmentMeta.data,
+    };
+  }
+
+  // Fallback for legacy disk-stored attachments
+  if (!attachmentMeta.filename) return null;
   const safeName = path.basename(attachmentMeta.filename);
   const fullPath = path.join(UPLOADS_DIR, safeName);
   try {
@@ -168,7 +180,7 @@ export function decideNextStepState({
 }
 
 export async function executeCampaignStep(campaignId, stepNumber = null, options = {}) {
-  const campaign = await Campaign.findById(campaignId);
+  const campaign = await Campaign.findById(campaignId).select('+attachment.data');
   if (!campaign) {
     throw new ApiError(404, 'Campaign not found');
   }

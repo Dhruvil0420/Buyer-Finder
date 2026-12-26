@@ -53,10 +53,12 @@ const sequenceStepSchema = new mongoose.Schema(
 
 const campaignAttachmentSchema = new mongoose.Schema(
   {
-    filename: { type: String, required: true },
+    filename: { type: String, default: '' },
     originalname: { type: String, required: true },
     contentType: { type: String, default: 'application/pdf' },
     size: { type: Number, default: 0 },
+    // Stored in MongoDB so PDFs persist across Vercel serverless cold starts & redeploys
+    data: { type: Buffer, select: false, default: null },
     uploadedAt: { type: Date, default: Date.now },
   },
   { _id: false }

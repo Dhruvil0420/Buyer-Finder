@@ -11,6 +11,7 @@ import campaignRoutes from './campaignRoutes.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getMailConfig } from '../services/mailService.js';
 import { hasRealGoogleKey, resolveDiscoveryProvider } from '../services/placesService.js';
+import { runDueCampaigns } from '../controllers/campaignController.js';
 
 const router = Router();
 
@@ -32,6 +33,19 @@ router.get('/health', (_req, res) => {
 });
 
 router.use('/auth', authRoutes);
+
+// Serverless cron trigger: accepts Authorization: Bearer <CRON_SECRET> OR valid user JWT
+function requireCronOrAuth(req, res, next) {
+  const cronSecret = (process.env.CRON_SECRET || '').trim();
+  const header = req.headers.authorization || '';
+  if (cronSecret && header === `Bearer ${cronSecret}`) {
+    return next();
+  }
+  return requireAuth(req, res, next);
+}
+
+router.post('/campaigns/run-due', requireCronOrAuth, runDueCampaigns);
+router.get('/campaigns/run-due', requireCronOrAuth, runDueCampaigns);
 
 // All operational routes require authentication
 router.use(requireAuth);

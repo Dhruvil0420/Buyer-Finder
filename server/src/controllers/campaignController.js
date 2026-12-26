@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import asyncHandler from '../middleware/asyncHandler.js';
 import ApiError from '../utils/ApiError.js';
 import Campaign from '../models/Campaign.js';
@@ -6,9 +5,9 @@ import {
   countAudienceLeads,
   deleteCampaignAttachmentFile,
   executeCampaignStep,
-  getCampaignAttachmentPath,
+  loadCampaignAttachment,
   normalizeSteps,
-  saveCampaignAttachmentFile,
+  processDueCampaigns,
 } from '../services/campaignService.js';
 
 export const getCampaigns = asyncHandler(async (req, res) => {
@@ -137,39 +136,57 @@ export const uploadCampaignAttachment = asyncHandler(async (req, res) => {
   const campaign = await Campaign.findById(req.params.id);
   if (!campaign) throw new ApiError(404, 'Campaign not found');
 
-  if (campaign.attachment) {
+  if (campaign.attachment?.filename) {
     await deleteCampaignAttachmentFile(campaign.attachment);
   }
 
-  campaign.attachment = await saveCampaignAttachmentFile(req.file);
+  campaign.attachment = {
+    filename: '',
+    originalname: req.file.originalname || 'presentation.pdf',
+    contentType: 'application/pdf',
+    size: req.file.size || req.file.buffer.length,
+    data: req.file.buffer,
+    uploadedAt: new Date(),
+  };
   await campaign.save();
+
+  // Strip binary buffer from JSON response
+  const safeCampaign = campaign.toObject();
+  if (safeCampaign.attachment) delete safeCampaign.attachment.data;
 
   res.json({
     success: true,
-    message: `Attached "${campaign.attachment.originalname}"`,
-    data: campaign,
+    message: `Attached "${safeCampaign.attachment.originalname}"`,
+    data: safeCampaign,
   });
 });
 
 export const downloadCampaignAttachment = asyncHandler(async (req, res) => {
-  const campaign = await Campaign.findById(req.params.id).lean();
+  const campaign = await Campaign.findById(req.params.id).select('+attachment.data').lean();
   if (!campaign || !campaign.attachment) {
     throw new ApiError(404, 'Campaign PDF attachment not found');
   }
 
-  const fullPath = getCampaignAttachmentPath(campaign.attachment);
-  try {
-    await fs.access(fullPath);
-  } catch {
-    throw new ApiError(404, 'Stored PDF file is missing on server');
+  const loaded = await loadCampaignAttachment(campaign.attachment);
+  if (!loaded?.buffer) {
+    throw new ApiError(404, 'Stored PDF file is missing');
   }
 
-  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Type', loaded.contentType || 'application/pdf');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="${campaign.attachment.originalname.replace(/"/g, '')}"`
+    `attachment; filename="${loaded.originalname.replace(/"/g, '')}"`
   );
-  res.sendFile(fullPath);
+  res.send(loaded.buffer);
+});
+
+export const runDueCampaigns = asyncHandler(async (_req, res) => {
+  const outcomes = await processDueCampaigns();
+  res.json({
+    success: true,
+    count: outcomes.length,
+    data: outcomes,
+  });
 });
 
 export const removeCampaignAttachment = asyncHandler(async (req, res) => {
