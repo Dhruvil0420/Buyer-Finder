@@ -4,7 +4,7 @@ const TOKEN_STORAGE_KEY = 'buyer_finder_token';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
-  timeout: 10000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -31,10 +31,12 @@ api.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
 
+    const isTimeout = error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '');
     const message =
       error.response?.data?.message ||
-      error.message ||
-      'An unexpected network error occurred';
+      (isTimeout
+        ? 'Request timed out. The backend server may be waking up or unreachable — please try again in a few seconds.'
+        : error.message || 'An unexpected network error occurred');
 
     const normalizedError = new Error(message);
     normalizedError.status = status;
