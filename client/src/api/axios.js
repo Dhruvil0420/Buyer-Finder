@@ -2,8 +2,15 @@ import axios from 'axios';
 
 const TOKEN_STORAGE_KEY = 'buyer_finder_token';
 
+export function normalizeApiBaseUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api';
+  if (/\/api$/i.test(trimmed)) return trimmed;
+  return `${trimmed}/api`;
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: normalizeApiBaseUrl(import.meta.env?.VITE_API_BASE_URL),
   timeout: 60000,
   headers: {
     'Content-Type': 'application/json',

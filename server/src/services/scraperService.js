@@ -1,9 +1,14 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 
-const DEFAULT_USER_AGENT =
-  process.env.DISCOVERY_USER_AGENT || 'BuyerFinderBot/1.0 (+public-contact-discovery)';
-const DEFAULT_TIMEOUT_MS = Number.parseInt(process.env.SCRAPE_TIMEOUT_MS, 10) || 7000;
+function getUserAgent() {
+  return process.env.DISCOVERY_USER_AGENT || 'BuyerFinderBot/1.0 (+public-contact-discovery)';
+}
+
+function getDefaultTimeoutMs() {
+  return Number.parseInt(process.env.SCRAPE_TIMEOUT_MS, 10) || 7000;
+}
+
 const ROBOTS_TIMEOUT_MS = 4500;
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_REDIRECTS = 3;
@@ -101,7 +106,7 @@ async function fetchTextWithTimeout(urlString, { timeoutMs, accept = 'text/html,
       response = await fetch(currentUrl.href, {
         method: 'GET',
         headers: {
-          'User-Agent': DEFAULT_USER_AGENT,
+          'User-Agent': getUserAgent(),
           Accept: accept,
         },
         redirect: 'manual',
@@ -364,7 +369,7 @@ function rankEmails(emails, siteHostname) {
 
 export async function scrapePublicEmails(
   websiteUrl,
-  { timeoutMs = DEFAULT_TIMEOUT_MS, robotsCache = new Map() } = {}
+  { timeoutMs = getDefaultTimeoutMs(), robotsCache = new Map() } = {}
 ) {
   const parsed = normalizeWebsiteUrl(websiteUrl);
   if (!parsed) {
@@ -444,7 +449,7 @@ export async function scrapePublicEmails(
   };
 }
 
-export async function enrichPlacesWithEmails(places, { concurrency = 4, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+export async function enrichPlacesWithEmails(places, { concurrency = 4, timeoutMs = getDefaultTimeoutMs() } = {}) {
   const robotsCache = new Map();
   const results = new Array(places.length);
   let nextIndex = 0;

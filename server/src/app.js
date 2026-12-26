@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import mongoose from 'mongoose';
 import routes from './routes/index.js';
+import connectDB from './config/db.js';
 import ApiError from './utils/ApiError.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -36,6 +38,19 @@ app.get('/', (_req, res) => {
     status: 'ok',
     health: '/api/health',
   });
+});
+
+// Ensure MongoDB connects on serverless cold starts when MONGO_URI is configured
+app.use('/api', async (req, _res, next) => {
+  if (req.path === '/health' || mongoose.connection.readyState === 1 || !process.env.MONGO_URI) {
+    return next();
+  }
+  try {
+    await connectDB();
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.use('/api', routes);

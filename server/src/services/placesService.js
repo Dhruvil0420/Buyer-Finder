@@ -18,8 +18,9 @@ const FIELD_MASK = [
   'places.googleMapsUri',
 ].join(',');
 
-const DEFAULT_USER_AGENT =
-  process.env.DISCOVERY_USER_AGENT || 'BuyerFinderBot/1.0 (+public-contact-discovery)';
+function getUserAgent() {
+  return process.env.DISCOVERY_USER_AGENT || 'BuyerFinderBot/1.0 (+public-contact-discovery)';
+}
 
 export function hasRealGoogleKey(rawKey = process.env.GOOGLE_PLACES_API_KEY) {
   const key = String(rawKey || '').trim();
@@ -217,7 +218,7 @@ export async function searchOpenStreetMap({
   const locationQuery = [city, state, country].map((s) => s.trim()).filter(Boolean).join(', ');
   const fullQuery = buildPlacesQuery({ keyword, city, state, country });
   const headers = {
-    'User-Agent': DEFAULT_USER_AGENT,
+    'User-Agent': getUserAgent(),
     Accept: 'application/json',
   };
 
@@ -293,7 +294,7 @@ export async function searchOpenStreetMap({
           const ovRes = await fetchImpl(OVERPASS_API_URL, {
             method: 'POST',
             headers: {
-              'User-Agent': DEFAULT_USER_AGENT,
+              'User-Agent': getUserAgent(),
               'Content-Type': 'application/x-www-form-urlencoded',
               Accept: 'application/json',
             },
